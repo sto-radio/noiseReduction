@@ -1,6 +1,7 @@
 import shutil
 import subprocess
 import uuid
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, File, Query, UploadFile
@@ -35,6 +36,12 @@ def find_deepfilter_output(job_dir: Path, normalized_input: Path) -> Path:
         raise FileNotFoundError("DeepFilterNet no generó ningún WAV")
 
     return max(wav_files, key=lambda p: p.stat().st_mtime)
+
+def parse_atten_lim(options: str) -> int | None:
+    match = re.search(r"\[attenLim\]\s*(\d+)", options, re.IGNORECASE)
+    if not match:
+        return None
+    return int(match.group(1))
 
 
 @app.get("/health")
@@ -71,12 +78,16 @@ async def file_loudness_normalizer(
         str(normalized_input)
     ])
 
+    atten_lim = parse_atten_lim(options)
     # Procesamiento DeepFilterNet
-    run_cmd([
+    deepfilter_cmd = [
         "deepFilter",
         str(normalized_input),
         "--output-dir", str(job_dir)
-    ])
+    ]
+    if atten_lim is not None:
+        deepfilter_cmd.extend(["--atten-lim", str(atten_lim)])
+    run_cmd(deepfilter_cmd)
 
     deepfilter_result = find_deepfilter_output(job_dir, normalized_input)
     shutil.move(str(deepfilter_result), str(output_path))
