@@ -1,9 +1,11 @@
 services:
-  noise-reduction:
+  noisereduction:
     image: cae-deepfilter-cleaner:latest
-    container_name: cae-deepfilter-cleaner
+    container_name: noisereduction
     restart: unless-stopped
     shm_size: "2gb"
+    networks:
+         - traefik_default
     #ports:
     #  - "8080:8080"
     labels:
@@ -18,3 +20,7 @@ services:
     volumes:
       - ./data/cache:/opt/deepfilternet-cache
       - ./data/work:/tmp/xaudio
+
+networks:
+  traefik_default:
+    external: true
