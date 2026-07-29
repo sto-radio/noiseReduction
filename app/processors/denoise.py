@@ -99,7 +99,7 @@ async def _prepare_audio(
         "-ar",
         str(settings.processing_sample_rate),
     ]
-    if settings.mono_mixdown:
+    if settings.denoise_mono_mixdown:
         command.extend(["-ac", "1"])
     command.extend(
         [

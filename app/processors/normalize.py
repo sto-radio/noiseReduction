@@ -37,12 +37,7 @@ async def normalize_audio(
     true_peak = _format_number(options.true_peak_dbtp)
     loudness_range = _format_number(options.loudness_range_lu)
 
-    filter_prefix = (
-        "aformat=channel_layouts=mono,"
-        if settings.mono_mixdown
-        else ""
-    )
-    measure_filter = filter_prefix + (
+    measure_filter = (
         f"loudnorm=I={target}:TP={true_peak}:LRA={loudness_range}:"
         "print_format=json"
     )
@@ -75,7 +70,7 @@ async def normalize_audio(
         statistics = _parse_loudnorm_statistics(measurement.stderr)
         _validate_loudnorm_statistics(statistics)
 
-        normalize_filter = filter_prefix + (
+        normalize_filter = (
             "loudnorm="
             f"I={target}:TP={true_peak}:LRA={loudness_range}:"
             f"measured_I={statistics['input_i']}:"
@@ -99,8 +94,6 @@ async def normalize_audio(
             "-ar",
             str(settings.processing_sample_rate),
         ]
-        if settings.mono_mixdown:
-            normalize_command.extend(["-ac", "1"])
         normalize_command.extend(
             [
                 "-c:a",

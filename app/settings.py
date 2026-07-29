@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     max_inflight_requests: int = Field(default=10, ge=1)
 
     processing_sample_rate: int = Field(default=48_000, ge=8_000)
-    mono_mixdown: bool = True
+    denoise_mono_mixdown: bool = True
     output_format: str = "wav"
 
     target_loudness_lufs: float = Field(default=-18.0, ge=-70.0, le=-5.0)
