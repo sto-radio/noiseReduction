@@ -7,6 +7,7 @@ from pathlib import Path
 
 from runtime import ProcessingRuntime
 from settings import Settings
+from utils.commands import CommandError, CommandResult, run_command
 
 
 class DenoiseError(RuntimeError):
@@ -90,6 +91,7 @@ async def _prepare_audio(
         settings.ffmpeg_command,
         "-hide_banner",
         "-nostdin",
+        "-nostats",
         "-y",
         "-i",
         str(input_path),
@@ -110,7 +112,7 @@ async def _prepare_audio(
     )
 
     async with runtime.ffmpeg_slots:
-        await _run_command(
+        await _run_denoise_command(
             command,
             timeout_seconds=settings.process_timeout_seconds,
         )
@@ -148,49 +150,27 @@ async def _run_deepfilter(
     )
 
     async with runtime.deepfilter_slots:
-        await _run_command(
+        await _run_denoise_command(
             command,
             timeout_seconds=settings.process_timeout_seconds,
             environment=environment,
         )
 
 
-async def _run_command(
+async def _run_denoise_command(
     command: list[str],
     *,
     timeout_seconds: int,
     environment: dict[str, str] | None = None,
-) -> None:
+) -> CommandResult:
     try:
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=environment,
+        return await run_command(
+            command,
+            timeout_seconds=timeout_seconds,
+            environment=environment,
         )
-    except FileNotFoundError as exc:
-        raise DenoiseError(f"Command not found: {command[0]}") from exc
-
-    try:
-        stdout, stderr = await asyncio.wait_for(
-            process.communicate(),
-            timeout=timeout_seconds,
-        )
-    except asyncio.TimeoutError as exc:
-        process.kill()
-        await process.communicate()
-        raise DenoiseError(
-            f"Command timed out after {timeout_seconds} seconds: {command[0]}"
-        ) from exc
-
-    if process.returncode != 0:
-        stderr_text = stderr.decode("utf-8", errors="replace")
-        raise DenoiseError(
-            f"Command failed with exit code {process.returncode}: {command[0]}\n"
-            f"{stderr_text[-4_000:]}"
-        )
-
-    del stdout
+    except CommandError as exc:
+        raise DenoiseError(str(exc)) from exc
 
 
 def _find_deepfilter_output(output_dir: Path) -> Path:

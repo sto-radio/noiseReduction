@@ -1,17 +1,17 @@
 services:
   noise-reduction:
-    build: .
     image: cae-deepfilter-cleaner:latest
     container_name: cae-deepfilter-cleaner
     restart: unless-stopped
+    shm_size: "2gb"
     #ports:
     #  - "8080:8080"
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.whisper.rule=Host(`noiser.csrdigas.es`)"
-      - "traefik.http.routers.whisper.entrypoints=websecure"
-      - "traefik.http.routers.whisper.tls=true"
-      - "traefik.http.services.whisper.loadbalancer.server.port=8000"
+      - "traefik.http.routers.noiser.rule=Host(`noiser.csrdigas.es`)"
+      - "traefik.http.routers.noiser.entrypoints=websecure"
+      - "traefik.http.routers.noiser.tls=true"
+      - "traefik.http.services.noiser.loadbalancer.server.port=8000"
     environment:
       CORS_ORIGINS: '${CORS_ORIGINS:-["https://cae.csrdigas.es"]}'
       XDG_CACHE_HOME: "/opt/deepfilternet-cache"

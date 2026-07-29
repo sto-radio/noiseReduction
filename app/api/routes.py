@@ -1,7 +1,8 @@
+import logging
 import shutil
 import uuid
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeGuard
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -12,11 +13,18 @@ from processors.denoise import (
     denoise_audio,
     parse_denoise_options,
 )
+from processors.normalize import (
+    NormalizeError,
+    normalize_audio,
+    parse_normalize_options,
+)
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 Operation = Literal["denoise", "normalize", "compress", "process"]
+ImplementedOperation = Literal["denoise", "normalize"]
 AudioUpload = Annotated[
     UploadFile,
     File(description="Audio file to process"),
@@ -27,7 +35,12 @@ OutputExtension = Annotated[
 ]
 XAudioOptions = Annotated[
     str,
-    Query(description="XAUDIO options, for example: [attenLim]50"),
+    Query(
+        description=(
+            "XAUDIO options, for example: [attenLim]50 or "
+            "[I]-23[TP]-1[LRA]15[OFFSET]0"
+        )
+    ),
 ]
 
 SUPPORTED_OUTPUT_FORMATS = {"wav"}
@@ -152,6 +165,12 @@ async def legacy_denoise(
     )
 
 
+def is_implemented_operation(
+    operation: Operation,
+) -> TypeGuard[ImplementedOperation]:
+    return operation in {"denoise", "normalize"}
+
+
 async def dispatch_audio(
     *,
     operation: Operation,
@@ -162,14 +181,16 @@ async def dispatch_audio(
 ):
     output_format = normalize_output_extension(out_ext)
 
-    if operation == "denoise":
-        return await handle_denoise(
+    if is_implemented_operation(operation):
+        return await handle_audio(
+            operation=operation,
             request=request,
             input_file=input_file,
             output_format=output_format,
             options=options,
         )
 
+    await input_file.close()
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
         detail={
@@ -182,8 +203,9 @@ async def dispatch_audio(
     )
 
 
-async def handle_denoise(
+async def handle_audio(
     *,
+    operation: ImplementedOperation,
     request: Request,
     input_file: UploadFile,
     output_format: str,
@@ -200,11 +222,17 @@ async def handle_denoise(
 
     try:
         try:
-            denoise_options = parse_denoise_options(options)
-        except DenoiseError as exc:
+            if operation == "denoise":
+                processor = denoise_audio
+                processor_options = parse_denoise_options(options)
+            else:
+                processor = normalize_audio
+                processor_options = parse_normalize_options(options, settings)
+        except (DenoiseError, NormalizeError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=str(exc),
+                headers={"X-Request-Id": request_id},
             ) from exc
 
         async with runtime.request_slots:
@@ -217,24 +245,30 @@ async def handle_denoise(
             )
 
             try:
-                await denoise_audio(
+                await processor(
                     input_path=input_path,
                     output_path=output_path,
-                    work_dir=workspace / "denoise",
+                    work_dir=workspace / operation,
                     settings=settings,
                     runtime=runtime,
-                    options=denoise_options,
+                    options=processor_options,
                 )
-            except DenoiseError as exc:
+            except (DenoiseError, NormalizeError) as exc:
+                logger.exception(
+                    "Audio processing failed operation=%s request_id=%s",
+                    operation,
+                    request_id,
+                )
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail=str(exc),
+                    headers={"X-Request-Id": request_id},
                 ) from exc
 
         response = FileResponse(
             path=output_path,
             media_type=media_type_for(output_format),
-            filename=f"output.{output_format}",
+            filename="output.wav",
             headers={
                 "Cache-Control": "no-store",
                 "X-Request-Id": request_id,
