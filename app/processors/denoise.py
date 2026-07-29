@@ -5,8 +5,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.runtime import ProcessingRuntime
-from app.settings import Settings
+from runtime import ProcessingRuntime
+from settings import Settings
 
 
 class DenoiseError(RuntimeError):
@@ -202,4 +202,3 @@ def _find_deepfilter_output(output_dir: Path) -> Path:
     if not candidates:
         raise DenoiseError("DeepFilterNet did not generate a WAV file")
     return max(candidates, key=lambda path: path.stat().st_mtime)
-

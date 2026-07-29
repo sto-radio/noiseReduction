@@ -1,6 +1,6 @@
 import asyncio
 
-from app.settings import Settings
+from settings import Settings
 
 
 class ProcessingRuntime:

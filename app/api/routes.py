@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, 
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from app.processors.denoise import (
+from processors.denoise import (
     DenoiseError,
     denoise_audio,
     parse_denoise_options,
