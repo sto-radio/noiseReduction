@@ -68,18 +68,23 @@ async def normalize_audio(
             raise NormalizeError(str(exc)) from exc
 
         statistics = _parse_loudnorm_statistics(measurement.stderr)
-        _validate_loudnorm_statistics(statistics)
-
-        normalize_filter = (
-            "loudnorm="
-            f"I={target}:TP={true_peak}:LRA={loudness_range}:"
-            f"measured_I={statistics['input_i']}:"
-            f"measured_TP={statistics['input_tp']}:"
-            f"measured_LRA={statistics['input_lra']}:"
-            f"measured_thresh={statistics['input_thresh']}:"
-            f"offset={statistics['target_offset']}:"
-            "linear=true:print_format=summary"
-        )
+        if _has_finite_loudnorm_statistics(statistics):
+            normalize_filter = (
+                "loudnorm="
+                f"I={target}:TP={true_peak}:LRA={loudness_range}:"
+                f"measured_I={statistics['input_i']}:"
+                f"measured_TP={statistics['input_tp']}:"
+                f"measured_LRA={statistics['input_lra']}:"
+                f"measured_thresh={statistics['input_thresh']}:"
+                f"offset={statistics['target_offset']}:"
+                "linear=true:print_format=summary"
+            )
+        else:
+            normalize_filter = (
+                "loudnorm="
+                f"I={target}:TP={true_peak}:LRA={loudness_range}:"
+                "print_format=summary"
+            )
         normalize_command = [
             settings.ffmpeg_command,
             "-hide_banner",
@@ -215,7 +220,7 @@ def _parse_loudnorm_statistics(stderr: str) -> dict[str, Any]:
     raise NormalizeError("FFmpeg loudnorm did not return valid measurements")
 
 
-def _validate_loudnorm_statistics(statistics: dict[str, Any]) -> None:
+def _has_finite_loudnorm_statistics(statistics: dict[str, Any]) -> bool:
     for key in (
         "input_i",
         "input_tp",
@@ -225,14 +230,11 @@ def _validate_loudnorm_statistics(statistics: dict[str, Any]) -> None:
     ):
         try:
             value = float(statistics[key])
-        except (TypeError, ValueError) as exc:
-            raise NormalizeError(
-                "The input audio does not have measurable loudness"
-            ) from exc
+        except (TypeError, ValueError):
+            return False
         if value != value or value in {float("inf"), float("-inf")}:
-            raise NormalizeError(
-                "The input audio does not have measurable loudness"
-            )
+            return False
+    return True
 
 
 def _format_number(value: float) -> str:
